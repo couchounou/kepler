@@ -31,7 +31,6 @@ class SmartSolarListener:
             print(f"Erreur de décodage : {e}")
 
 
-
 if __name__ == "__main__":
     listener = SmartSolarListener(DEVICE_MAC, ENCRYPTION_KEY)
     asyncio.run(listener.start_listening())

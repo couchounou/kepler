@@ -50,7 +50,7 @@ VICTRON_MAC = "FC:40:BC:FC:A8:D4"
 VICTRON_KEY = "8ebf134b9339e9524eb24979c5e87505"
 SHELLY_MAC = "C0:2C:ED:A8:EE:6E"
 SHELLY_MAC_2 = "7C:C6:B6:57:53:BA"
-LISTE_MAC_BTHOME = [SHELLY_MAC, SHELLY_MAC_2]
+LISTE_MAC_BTHOME = [SHELLY_MAC]
 
 POINTS = []
 BUCKET = None
@@ -360,10 +360,10 @@ async def read_loop(interval_minutes=2):
     every 'interval_minutes' minutes and prints the results.
     """
     global LAST_UPDATE
-    
+
     # 1. 💡 INITIALISATION & LANCEMENT EN PARALLÈLE DU MANAGER BLE DANS LA BOUCLE D'ÉVÉNEMENTS
     manager = GlobalStateManager(victron_key=VICTRON_KEY)
-    
+
     def bleak_callback(device, advertisement_data):
         mac_upper = device.address.upper()
         if mac_upper == VICTRON_MAC.upper():
@@ -379,7 +379,7 @@ async def read_loop(interval_minutes=2):
     while True:
         # 2. 💡 RÉCUPÉRATION DIRECTE DE L'ÉTAT DU MANAGER EN ARRIÈRE-PLAN
         v_state = manager.victron_state
-        sh_state = manager.bthome_states.get(SHELLY_MAC, {}) # Lecture du capteur principal
+        sh_state = manager.bthome_states.get(SHELLY_MAC, {})  # Lecture du capteur principal
 
         logging.info("[MAIN] Bluetooth read Victron: %s | Shelly: %s", v_state, sh_state)
 
@@ -390,7 +390,7 @@ async def read_loop(interval_minutes=2):
             temp_shelly = sh_state.get("temperature")
             if temp_shelly is None:
                 temp_shelly = 10
-                
+
             aux_level = agm_soc(aux_volt, temp_shelly)
             if aux_level:
                 SiteStatus_instance.update(

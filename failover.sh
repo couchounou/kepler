@@ -26,21 +26,33 @@ restart_rpiconnect() {
         systemctl --user restart rpi-connect.service 2>/dev/null || pkill -f rpi-connectd || true
 }
 
-# ── Reset physique / AT du modem Air780E si freeze ─────────────────────────────
+# ── Liberation du port TTY et rechargement pilote RNDIS ────────────────────────
 reset_modem_hardware() {
-    echo "$(date) - [RECOVERY] Modem non fonctionnel. Envoi de AT+RESET..." | tee -a "$LOG_FILE"
-    python3 -c '
+    echo "$(date) - [RECOVERY] Dechargement du pilote RNDIS et Reset AT modem..." | tee -a "$LOG_FILE"
+    
+    # 1. Deblocage du pilote USB au niveau noyau
+    ip link set dev $BACKUP_DEV down 2>/dev/null
+    modprobe -r rndis_host 2>/dev/null
+    sleep 1
+    modprobe rndis_host 2>/dev/null
+
+    # 2. Liberation forcee du port TTY (libere ModemManager ou Python fige)
+    fuser -k $MODEM_TTY 2>/dev/null
+    sleep 1
+
+    # 3. Reset AT du modem Air780E
+    python3 -c "
 import serial, time
 try:
-    ser = serial.Serial("'$MODEM_TTY'", 115200, timeout=1)
-    ser.write(b"AT+RESET\r\n")
+    ser = serial.Serial('$MODEM_TTY', 115200, timeout=1)
+    ser.write(b'AT+RESET\r\n')
     time.sleep(1)
     ser.close()
-    print("Reset AT envoyé au modem.")
+    print('Reset AT envoye au modem.')
 except Exception as e:
-    print("Erreur envoi AT+RESET:", e)
-' | tee -a "$LOG_FILE"
-    sleep 10
+    print('Erreur envoi AT+RESET:', e)
+" | tee -a "$LOG_FILE"
+    sleep 8
 }
 
 # ── Configuration eth0 et modem ───────────────────────────────────────────────
@@ -51,24 +63,27 @@ init_backup_interface() {
     ip link set dev $BACKUP_DEV up
     ip link set dev $BACKUP_DEV mtu 1420 2>/dev/null
     ip addr add 192.168.10.2/24 dev $BACKUP_DEV 2>/dev/null
-    
+
     ip route del default dev $BACKUP_DEV 2>/dev/null
     ip route add default via $BACKUP_GW dev $BACKUP_DEV metric 200 2>/dev/null
 
-    # 2. Activation du contexte 4G SFR sur le modem
-    python3 -c '
+    # 2. Liberation TTY + Activation du contexte 4G SFR
+    fuser -k $MODEM_TTY 2>/dev/null
+    python3 -c "
 import serial, time
 try:
-    ser = serial.Serial("'$MODEM_TTY'", 115200, timeout=1)
-    ser.write(b"AT+CGDCONT=1,\"IP\",\"sl2sfr\"\r\n")
+    ser = serial.Serial('$MODEM_TTY', 115200, timeout=1)
+    ser.write(b'AT+NETMODE=0\r\n')
     time.sleep(0.5)
-    ser.write(b"AT+CGACT=1,1\r\n")
+    ser.write(b'AT+CGDCONT=1,\"IP\",\"sl2sfr\"\r\n')
+    time.sleep(0.5)
+    ser.write(b'AT+CGACT=1,1\r\n')
     time.sleep(1)
     ser.close()
-    print("Modem Air780E initialisé (PDP active).")
+    print('Modem Air780E initialise (Mode RNDIS + PDP active).')
 except Exception as e:
-    print("Erreur initialisation modem AT:", e)
-' | tee -a "$LOG_FILE"
+    print('Erreur initialisation modem AT:', e)
+" | tee -a "$LOG_FILE"
 }
 
 # ── Fonctions de contrôle ──────────────────────────────────────────────────────
@@ -101,7 +116,7 @@ bascule_backup() {
     # Vérification que le ping passe sur eth0
     sleep 3
     if ! ping -c 2 -W 2 -I $BACKUP_DEV 8.8.8.8 &>/dev/null; then
-        echo "$(date) - [ATTENTION] eth0 ne repond pas. Tentative de Reset Modem..." | tee -a "$LOG_FILE"
+        echo "$(date) - [ATTENTION] eth0 ne repond pas. Tentative de Reset Modem & Pilote..." | tee -a "$LOG_FILE"
         reset_modem_hardware
         init_backup_interface
         ip route replace default via $BACKUP_GW dev $BACKUP_DEV metric 50 2>/dev/null
@@ -115,7 +130,12 @@ bascule_backup() {
 }
 
 retour_primary() {
-    echo "$(date) - Retour confirmé sur wlan0 (primary)" | tee -a "$LOG_FILE"
+    echo "$(date) - Retour confirme sur wlan0 (primary)" | tee -a "$LOG_FILE"
+
+    # Force le deblocage Wi-Fi si NetworkManager est bloque
+    rfkill unblock wifi 2>/dev/null
+    nmcli radio wifi on 2>/dev/null
+    nmcli device connect wlan0 2>/dev/null
 
     # Restauration des métriques d origine
     ip route replace default via $PRIMARY_GW dev $PRIMARY_DEV metric 50 2>/dev/null
@@ -152,6 +172,7 @@ while true; do
             # Si on est déjà sur backup mais que le ping eth0 échoue, on relance le modem
             if ! ping -c 2 -W 2 -I $BACKUP_DEV 8.8.8.8 &>/dev/null; then
                 echo "$(date) - eth0 a perdu la connexion 4G. Re-initialisation..." | tee -a "$LOG_FILE"
+                reset_modem_hardware
                 bascule_backup
             fi
         fi
