@@ -37,9 +37,10 @@ logging.info("Service démarré")
 # --- CONFIGURATION MATÉRIEL ---
 VICTRON_MAC = "FC:40:BC:FC:A8:D4"
 VICTRON_KEY = "8ebf134b9339e9524eb24979c5e87505"
-SHELLY_MAC = "C0:2C:ED:A8:EE:6E"
-SHELLY_MAC_2 = "7C:C6:B6:57:53:BA"
-LISTE_MAC_BTHOME = [SHELLY_MAC, SHELLY_MAC_2, "30:76:f5:1a:34:22", "30:76:f5:1a:34:20"]
+SHELLY_MAC = "C0:2C:ED:A8:EE:6E".upper()
+SHELLY_MAC_2 = "7C:C6:B6:57:53:BA".upper()
+SHELLY_UNI_MAC_1 = "30:76:f5:1A:34:22".upper()  # Capteur universel Eau + Température
+LISTE_MAC_BTHOME = [SHELLY_MAC, SHELLY_MAC_2, SHELLY_UNI_MAC_1]
 
 POINTS = []
 SITE_ID = None
@@ -160,6 +161,16 @@ def ntc_temperature(voltage):
     return res
 
 
+def volt_2_level(voltage, min_voltage=0, max_voltage=12):
+    if voltage <= min_voltage:
+        return 0.0
+    if voltage >= max_voltage:
+        return 1.0
+    x = (voltage - min_voltage) / (max_voltage - min_voltage)
+    valeur = round(x * 4) / 4
+    return max(0.0, min(1.0, valeur))
+
+
 def reboot_system():
     logging.info("[MAIN] Rebooting system...")
     subprocess.run(['sudo', 'reboot'], check=False)
@@ -191,9 +202,9 @@ class SiteStatus:
             "bt_humidity": None,
             "bt_last_update": None,
             "bt_light_txt": "",
-            "bt_binary_state_0x0f": None,
-            "bt_binary_state_0x11": None,
-            "bt_voltage_v": None
+            "bt_generic": None,
+            "bt_opening": None,
+            "bt_voltage": None,
         }
 
     def update(self, **kwargs):
@@ -296,9 +307,12 @@ async def read_loop(interval_minutes=2):
         # 2. 💡 RÉCUPÉRATION DIRECTE DE L'ÉTAT DU MANAGER EN ARRIÈRE-PLAN
         v_state = manager.victron_state
         sh_state = manager.bthome_states.get(SHELLY_MAC, {})   # Lecture du capteur principal
-
-        logging.info("[MAIN] Bluetooth read Victron: %s | Shelly: %s", v_state, sh_state)
-
+        sh_state_2 = manager.bthome_states.get(SHELLY_MAC_2, {})   # Lecture du second capteur Shelly
+        sh_uni_state = manager.bthome_states.get(SHELLY_UNI_MAC_1, {})   # Lecture du capteur universel
+        logging.debug(
+            "[MAIN] Bluetooth read Victron: %s | Shelly: %s | Shelly 2: %s | Shelly Uni: %s",
+            v_state, sh_state, sh_state_2, sh_uni_state
+        )
         aux_volt = v_state.get("battery_voltage", 0.0)
         if aux_volt:
             logging.info("[MAIN] Calculating auxiliary SOC with voltage: %f", aux_volt)
@@ -324,8 +338,11 @@ async def read_loop(interval_minutes=2):
             bt_temperature=sh_state.get("temperature", None),
             bt_humidity=sh_state.get("humidity", None),
             bt_last_update=None,
-            bt_light_txt=str(sh_state.get("light_level", 0))
-            )
+            bt_light_txt=str(sh_state.get("light_level", 0)),
+            water_level=volt_2_level(sh_uni_state.get("voltage", 0)),
+            bt_generic=sh_uni_state.get("generic", None),
+            bt_opening=sh_uni_state.get("opening", None),
+        )
 
         logging.info("[MAIN] try Reading site status...")
         for key, val in SiteStatus_instance.status.items():

@@ -109,30 +109,25 @@ class GlobalStateManager:
                 now = time.monotonic()
                 last = self.bthome_last_logged.get(address)
                 if last is None or last[0] != payload or now - last[1] >= 30:
-                    logger.info("Valeurs paquet BTHome [%s]: %s", mac_address, json.dumps(valeurs_paquet))
+                    logger.debug("Valeurs paquet BTHome [%s]: %s", mac_address, json.dumps(valeurs_paquet))
                     self.bthome_last_logged[address] = (payload, now)
                 if mac_address not in self.bthome_states:
+                    logger.info("Initialisation de l'état BTHome pour %s", mac_address)
                     self.bthome_states[mac_address] = {
                         "name": annotation.title or "Capteur",
                         "temperature": None,
                         "humidity": None,
                         "light_level": 0,
                         "battery": None,
-                        "binary_state_0x0f": None,
-                        "binary_state_0x11": None,
-                        "voltage_v": None
+                        "generic": None,
+                        "opening": None,
+                        "voltage": None
                     }
 
                 # On vérifie s'il y a du nouveau par rapport à ce qu'on a déjà en mémoire
                 un_changement = False
-                noms_etat = {
-                    "voltage": "voltage_v",
-                    "generic": "binary_state_0x0f",
-                    "opening": "binary_state_0x11",
-                }
                 for cle, valeur in valeurs_paquet.items():
                     # print(f"[DEBUG] BTHome {mac_address} - {cle}: {valeur}")
-                    cle = noms_etat.get(cle, cle)
                     if cle in self.bthome_states[mac_address] and self.bthome_states[mac_address][cle] != valeur:
                         self.bthome_states[mac_address][cle] = valeur
                         un_changement = True
@@ -141,12 +136,17 @@ class GlobalStateManager:
                 if un_changement:
                     s = self.bthome_states[mac_address]
                     print(
-                        f"[CHANGEMENT BTHOME] [{s['name']}] T°: {s['temperature']}°C | "
-                        f"Hum: {s['humidity']}% | Lum: {s['light_level']} lx"
-                        f" | Batterie: {s['battery']} V | État binaire 0x0f: "
-                        f"{s['binary_state_0x0f']} | État binaire 0x11: {s['binary_state_0x11']}"
-                        f" | voltage: {s['voltage_v']} V"
+                        f"[BTHOME DATA] [{s['name']}]"
+                        f" T°:{s['temperature']}°C"
+                        f" | Hum:{s['humidity']}%"
+                        f" | Lum:{s['light_level']}lx"
+                        f" | Batterie:{s['battery']}"
+                        f" | Générique:{s['generic']}"
+                        f" | Ouverture:{s['opening']}"
+                        f" | voltage:{s['voltage']}V"
                     )
+                    # print(f"[DEBUG] BTHome {mac_address} - new state: {json.dumps(self.bthome_states[mac_address])}")
+                    # print(f"[DEBUG] BTHome - full state: {json.dumps(self.bthome_states)}")
 
         except Exception as e:
             logger.error(f"Erreur stockage BTHome ({mac_address}) : {e}")
