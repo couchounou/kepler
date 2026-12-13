@@ -316,7 +316,7 @@ async def read_loop(interval_minutes=2):
         )
         aux_volt = v_state.get("battery_voltage", 0.0)
         if aux_volt:
-            logging.info("[MAIN] Calculating auxiliary SOC with voltage: %f", aux_volt)
+            logging.debug("[MAIN] Calculating auxiliary SOC with voltage: %f", aux_volt)
             # 💡 Sécurité : si la température reçue est None, on force 10 par défaut pour éviter le crash
             temp_shelly = sh_state.get("temperature")
             if temp_shelly is None:

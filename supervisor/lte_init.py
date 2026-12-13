@@ -71,7 +71,7 @@ def test_ping(num: int = 2, target: str = "8.8.8.8", timeout: int = 2) -> bool:
         else:
             cmd = ["ping", "-W", str(timeout), "-c", str(num), target]
 
-        logging.info("[LTE] Test ping : %s", cmd)
+        logging.debug("[LTE] Test ping : %s", cmd)
         result = subprocess.run(
             cmd,
             capture_output=True,
