@@ -371,20 +371,23 @@ async def read_loop(interval_minutes=2):
         else:
             POINTS.append(SiteStatus_instance.to_point())
         SiteStatus_instance.reset()
-        if connected and POINTS:
-            pt = POINTS[-1].to_line_protocol() if POINTS else ""
-            logging.info("[MAIN] last point :\n %s", pt.replace(" ", "\n ").replace(",", "\n  "))
-            if influx_write_pts(POINTS, BUCKET):
-                num_points = len(POINTS)
-                POINTS.clear()
-                logging.info(
-                    "[MAIN] %s Points successfully written to InfluxDB using %s",
-                    num_points,
-                    connection_type
-                )
-                LAST_UPDATE = datetime.now(UTC)
+        if connected:
+            if POINTS:
+                pt = POINTS[-1].to_line_protocol() if POINTS else ""
+                logging.info("[MAIN] last point :\n %s", pt.replace(" ", "\n ").replace(",", "\n  "))
+                if influx_write_pts(POINTS, BUCKET):
+                    num_points = len(POINTS)
+                    POINTS.clear()
+                    logging.info(
+                        "[MAIN] %s Points successfully written to InfluxDB using %s",
+                        num_points,
+                        connection_type
+                    )
+                    LAST_UPDATE = datetime.now(UTC)
+                else:
+                    logging.info("[MAIN] Failed to write points to InfluxDB.")
             else:
-                logging.info("[MAIN] Failed to write points to InfluxDB.")
+                logging.info("[MAIN] No points to write to InfluxDB.")
         else:
             logging.info("[MAIN] No internet connection. Points not sent.")
         if LAST_UPDATE:
