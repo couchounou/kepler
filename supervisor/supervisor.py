@@ -397,7 +397,7 @@ if __name__ == "__main__":
     script_dir = os.path.dirname(os.path.abspath(__file__))
     parent_dir = os.path.dirname(script_dir)
     grandparent_dir = os.path.dirname(parent_dir)
-    cfgname = os.path.join(parent_dir, "supervisor.cfg")
+    cfgname = os.path.join(grandparent_dir, "supervisor.cfg")
     Config = configparser.ConfigParser()
     logname = os.path.join(grandparent_dir, "supervisor.log")
     # logging removed
