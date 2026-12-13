@@ -303,6 +303,7 @@ async def read_loop(interval_minutes=2):
     logging.info("[MAIN] Scanner Bluetooth global initialisé en arrière-plan avec callback.")
 
     lte_failed = 0
+    first_point = True
     while True:
         # 2. 💡 RÉCUPÉRATION DIRECTE DE L'ÉTAT DU MANAGER EN ARRIÈRE-PLAN
         v_state = manager.victron_state
@@ -364,7 +365,11 @@ async def read_loop(interval_minutes=2):
         connection_type = "unknown" if lte_signal is None else ("LTE" if lte_signal else "WLAN0")
         logging.info("[MAIN] Internet connected: %s via %s", connected, connection_type)
         SiteStatus_instance.update(lte_signal=lte_signal, lte_registered=is_registered)
-        POINTS.append(SiteStatus_instance.to_point())
+        if first_point and POINTS:
+            first_point = False
+            logging.info("[MAIN] First point dropped: %s", POINTS[-1].to_line_protocol())
+        else:
+            POINTS.append(SiteStatus_instance.to_point())
         SiteStatus_instance.reset()
         if connected:
             pt = POINTS[-1].to_line_protocol() if POINTS else ""
