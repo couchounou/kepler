@@ -402,6 +402,7 @@ if __name__ == "__main__":
     logname = os.path.join(grandparent_dir, "supervisor.log")
     # logging removed
     logging.info("[MAIN] Try using log file: %s", logname)
+    logging.info("[MAIN] Try using config file: %s", cfgname)
     if os.path.exists(cfgname):
         Config.read(cfgname)
         TOKEN = Config.get("influx", "token")
@@ -410,7 +411,7 @@ if __name__ == "__main__":
         ORG = Config.get("influx", "org")
         SITE_ID = Config.get("site", "id")
     else:
-        print(f"[Config] Config file {cfgname} not found, exiting")
+        logging.error("[Config] Config file %s not found, exiting", cfgname)
         sys.exit(1)
     CLIENT = InfluxDBClient(
         url=SERVER,
