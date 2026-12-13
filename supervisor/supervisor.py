@@ -401,6 +401,7 @@ if __name__ == "__main__":
     Config = configparser.ConfigParser()
     logname = os.path.join(grandparent_dir, "supervisor.log")
     # logging removed
+    logging.info("[MAIN] Try using log file: %s", logname)
     if os.path.exists(cfgname):
         Config.read(cfgname)
         TOKEN = Config.get("influx", "token")
