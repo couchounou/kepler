@@ -12,7 +12,7 @@ from influxdb_client.client.exceptions import InfluxDBError
 from lte_init import is_lte_used, test_ping, ready_or_connect
 
 # 💡 Importation de la nouvelle classe de stockage et du lanceur
-from testmulti import GlobalStateManager, BleakScanner
+from ble_device_manager import GlobalStateManager, BleakScanner
 
 stdout_handler = logging.StreamHandler(sys.stdout)
 stderr_handler = logging.StreamHandler(sys.stderr)

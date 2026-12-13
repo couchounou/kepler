@@ -6,7 +6,7 @@ from unittest.mock import patch
 from bleak.backends.device import BLEDevice
 from bleak.backends.scanner import AdvertisementData
 
-from supervisor import testmulti
+from supervisor import ble_device_manager
 
 
 DeviceKey = namedtuple("DeviceKey", ["key"])
@@ -14,8 +14,8 @@ DeviceKey = namedtuple("DeviceKey", ["key"])
 
 class TestBTHomeState(unittest.TestCase):
     def setUp(self):
-        with patch.object(testmulti, "SolarCharger"):
-            self.manager = testmulti.GlobalStateManager("key")
+        with patch.object(ble_device_manager, "SolarCharger"):
+            self.manager = ble_device_manager.GlobalStateManager("key")
         self.packet = 0
 
     def update(self, measurements, binary_measurements):
@@ -29,14 +29,14 @@ class TestBTHomeState(unittest.TestCase):
         )
         self.packet += 1
         self.manager.bthome_parsers["AA:BB:CC:DD:EE:FF"] = SimpleNamespace(update=lambda _: annotation)
-        with patch.object(testmulti, "BluetoothServiceInfoBleak") as service_info:
+        with patch.object(ble_device_manager, "BluetoothServiceInfoBleak") as service_info:
             service_info.from_scan.return_value.service_data = {
                 "0000fcd2-0000-1000-8000-00805f9b34fb": bytes([self.packet])
             }
             self.manager.update_bthome("AA:BB:CC:DD:EE:FF", object(), object())
 
     def test_numeric_and_binary_values_are_logged_and_stored(self):
-        with self.assertLogs(testmulti.logger, level="INFO") as logs:
+        with self.assertLogs(ble_device_manager.logger, level="INFO") as logs:
             self.update({"voltage": 12.07}, {"generic": False, "opening": True})
 
         state = self.manager.bthome_states["AA:BB:CC:DD:EE:FF"]
@@ -68,7 +68,7 @@ class TestBTHomeState(unittest.TestCase):
         unrelated = advertisement({})
         new_packet = advertisement({uuid: bytes.fromhex("4000020c902e0f011100")})
 
-        with patch.object(testmulti.logger, "info") as info, patch.object(testmulti, "time") as clock:
+        with patch.object(ble_device_manager.logger, "info") as info, patch.object(ble_device_manager, "time") as clock:
             clock.monotonic.side_effect = [100, 101, 102, 132]
             for adv in (first, duplicate, unrelated, new_packet):
                 self.manager.update_bthome(address, device, adv)
