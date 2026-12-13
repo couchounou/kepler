@@ -70,7 +70,7 @@ class GlobalStateManager:
                 if nouvelles_valeurs != self.victron_state and int(time.time()) > self.saved_victron_time:
                     self.victron_state = nouvelles_valeurs
                     logger.info(
-                        f"⚡[VICTRON] "
+                        f"⚡ [VICTRON] "
                         f"Batterie: {self.victron_state['battery_voltage']}V / "
                         f"{self.victron_state['battery_charging_current']}A | "
                         f"Panneaux: {self.victron_state['solar_power']}W | "
@@ -137,7 +137,7 @@ class GlobalStateManager:
                 if un_changement:
                     s = self.bthome_states[mac_address]
                     logger.info(
-                        f"🏠[BTHOME] [{s['name']}]"
+                        f"🏠 [BTHOME] [{s['name']}]"
                         f" T°:{s['temperature']}°C"
                         f" | Hum:{s['humidity']}%"
                         f" | Lum:{s['light_level']}lx"
