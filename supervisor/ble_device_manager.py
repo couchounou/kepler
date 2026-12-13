@@ -68,7 +68,7 @@ class GlobalStateManager:
                 }
 
                 # 💡 FILTRE DE CHANGEMENT : On compare avec l'ancien état
-                if nouvelles_valeurs != self.victron_stat and time.time() - self.saved_victron_time > 2:
+                if nouvelles_valeurs != self.victron_state and time.time() - self.saved_victron_time > 2:
                     self.victron_state = nouvelles_valeurs
                     print(
                         f"⚡[VICTRON] "
