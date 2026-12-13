@@ -374,7 +374,7 @@ async def read_loop(interval_minutes=2):
         if connected:
             if POINTS:
                 pt = POINTS[-1].to_line_protocol() if POINTS else ""
-                logging.info("[MAIN] last point :\n %s", pt.replace(" ", "\n ").replace(",", "\n  "))
+                logging.info("[MAIN] last point: %s", pt)
                 if influx_write_pts(POINTS, BUCKET):
                     num_points = len(POINTS)
                     POINTS.clear()
