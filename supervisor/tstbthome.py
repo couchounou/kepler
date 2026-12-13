@@ -76,8 +76,20 @@ def decode_frame(data: bytes) -> dict:
         pos += 1
 
         try:
-            if obj_id == 0x01:
+            if obj_id == 0x00:
+                result["packet_id"] = data[pos]
+                pos += 1
+            elif obj_id == 0x01:
                 result["battery_pct"] = data[pos]
+                pos += 1
+            elif obj_id == 0x0C:
+                result["voltage_v"] = struct.unpack_from("<H", data, pos)[0] / 1000.0
+                pos += 2
+            elif obj_id == 0x0F:
+                result["binary_state_0x0f"] = bool(data[pos])
+                pos += 1
+            elif obj_id == 0x11:
+                result["binary_state_0x11"] = bool(data[pos])
                 pos += 1
             elif obj_id == 0x15:
                 result["battery_low"] = bool(data[pos])
@@ -120,7 +132,7 @@ def decode_frame(data: bytes) -> dict:
         result["frame_type"] = "device_id_packet"
     elif "button_event" in result:
         result["frame_type"] = "event"
-    elif any(k in result for k in ("temperature_c", "humidity_pct", "light")):
+    elif any(k in result for k in ("temperature_c", "humidity_pct", "light", "voltage_v", "binary_state_0x0f", "binary_state_0x11")):
         result["frame_type"] = "advertising_beacon"
     else:
         result["frame_type"] = "unknown"
@@ -156,8 +168,12 @@ def fmt_decoded(decoded: dict, addr: str, rssi: int | None = None) -> str:
     lines = [f"[{ts}] {addr}  {ftyp}{rssi_s}"]
 
     field_labels = {
+        "packet_id":      ("Paquet",      ""),
         "battery_pct":    ("Batterie",    "%"),
         "battery_low":    ("Batt. faible", ""),
+        "voltage_v":      ("Tension",     "V"),
+        "binary_state_0x0f":   ("État binaire 0x0f", ""),
+        "binary_state_0x11": ("État binaire 0x11", ""),
         "temperature_c":  ("Temp.",       "°C"),
         "humidity_pct":   ("Humidité",    "%"),
         "light":          ("Lumière",     ""),
@@ -176,12 +192,13 @@ def fmt_decoded(decoded: dict, addr: str, rssi: int | None = None) -> str:
 
 # ── Scanner passif ────────────────────────────────────────────────────────────
 
-async def scan(target_address: list[str] | None = None, duration: float | None = None, state_obj: dict | None = None):
+async def scan(target_address: list[str] | None = None, duration: float | None = None, state_obj=None):
     """
     Écoute passivement les advertisements BTHome.
 
     :param target_address: si fourni, filtre sur cette adresse MAC
     :param duration:       durée en secondes (None = infini jusqu'à Ctrl-C)
+    :param state_obj:      objet optionnel dont l'attribut state est mis à jour
     """
     logging.info(
         "[SCAN] Start Scan for %s",
@@ -213,18 +230,24 @@ async def scan(target_address: list[str] | None = None, duration: float | None =
         seen[addr] = now
 
         # print(fmt_decoded(decoded, addr, adv.rssi))
-        logging.info("[SCAN] %s", decoded)
-        state_obj.state["bt_temperature"] = decoded.get("temperature_c", None)
-        state_obj.state["bt_humidity"] = decoded.get("humidity_pct", None)
-        state_obj.state["bt_last_update"] = datetime.now().isoformat()
-        state_obj.state["bt_light"] = decoded.get("light", "")
-        logging.debug(
-            "[SCAN] Température BT: %s °C, Humidité BT: %s %%, Lumière: %s",
-            state_obj.state.get("bt_temperature"),
-            state_obj.state.get("bt_humidity"),
-            state_obj.state.get("bt_light")
-        )
-
+        logging.info("[SCAN] [%s] %s", addr, decoded)
+        if state_obj is not None:
+            state_obj.state["bt_temperature"] = decoded.get("temperature_c", None)
+            state_obj.state["bt_humidity"] = decoded.get("humidity_pct", None)
+            state_obj.state["bt_last_update"] = datetime.now().isoformat()
+            state_obj.state["bt_light"] = decoded.get("light", "")
+            state_obj.state["bt_binary_state_0x0f"] = decoded.get("binary_state_0x0f", None)
+            state_obj.state["bt_binary_state_0x11"] = decoded.get("binary_state_0x11", None)
+            state_obj.state["bt_voltage_v"] = decoded.get("voltage_v", None)
+            logging.info(
+                "[SCAN] Température BT: %s °C, Humidité BT: %s %%, Lumière: %s",
+                state_obj.state.get("bt_temperature"),
+                state_obj.state.get("bt_humidity"),
+                state_obj.state.get("bt_light"),
+                state_obj.state.get("bt_binary_state_0x0f"),
+                state_obj.state.get("bt_binary_state_0x11"),
+                state_obj.state.get("bt_voltage_v")
+            )
 
     async with BleakScanner(detection_callback=callback):
         if duration:
@@ -396,7 +419,7 @@ async def main():
     args = parser.parse_args()
 
     if args.cmd == "scan":
-        await scan(target_address=args.address, duration=args.duration)
+        await scan(target_address=[args.address] if args.address else None, duration=args.duration)
 
     elif args.cmd == "discover":
         await discover()

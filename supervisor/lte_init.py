@@ -3,6 +3,7 @@ import subprocess
 import socket
 import logging
 import serial
+import sys
 
 
 MODEM_PORT = "/dev/ttyACM0"
@@ -46,6 +47,7 @@ def reset_modem():
     except Exception as e:
         logging.info("[LTE] Error resetting modem: %s", e)
 
+
 def is_reg(ser):
     resp = send_at(ser, "AT+CFUN?")
     if "+CFUN: 1" not in resp:
@@ -64,14 +66,11 @@ def is_reg(ser):
 
 def test_ping(num: int = 2, target: str = "8.8.8.8", timeout: int = 2) -> bool:
     try:
-        cmd = [
-            "ping",
-            "-W",
-            str(timeout),
-            "-c",
-            str(num),
-            target
-        ]
+        if sys.platform == "win32":
+            cmd = ["ping", "-n", str(num), "-w", str(timeout * 1000), target]
+        else:
+            cmd = ["ping", "-W", str(timeout), "-c", str(num), target]
+
         logging.info("[LTE] Test ping : %s", cmd)
         result = subprocess.run(
             cmd,
@@ -159,7 +158,11 @@ def ready_or_connect(force=False) -> tuple[bool, bool, bool, int]:
     return success, success, is_registered, lte_failed
 
 
-def is_lte_used(dest=PING_TARGET) -> bool:
+def is_lte_used(dest=PING_TARGET) -> bool | None:
+    if sys.platform == "win32":
+        logging.warning("[LTE] LTE detection is unavailable on Windows")
+        return None
+
     out = subprocess.check_output(
         ["ip", "route", "get", dest],
         text=True

@@ -6,15 +6,6 @@ import os
 import sys
 import math
 import logging
-try:
-    import board
-    import busio
-    import adafruit_ads1x15.ads1115 as ADS
-    from adafruit_ads1x15.analog_in import AnalogIn
-    ADAFRUIT_AVAILABLE = True
-except ImportError:
-    print("Failed to import Adafruit ")
-    ADAFRUIT_AVAILABLE = False
 from influxdb_client import InfluxDBClient, Point
 from influxdb_client.client.write_api import SYNCHRONOUS
 from influxdb_client.client.exceptions import InfluxDBError
@@ -48,9 +39,10 @@ VICTRON_MAC = "FC:40:BC:FC:A8:D4"
 VICTRON_KEY = "8ebf134b9339e9524eb24979c5e87505"
 SHELLY_MAC = "C0:2C:ED:A8:EE:6E"
 SHELLY_MAC_2 = "7C:C6:B6:57:53:BA"
-LISTE_MAC_BTHOME = [SHELLY_MAC, SHELLY_MAC_2]
+LISTE_MAC_BTHOME = [SHELLY_MAC, SHELLY_MAC_2, "30:76:f5:1a:34:22", "30:76:f5:1a:34:20"]
 
 POINTS = []
+SITE_ID = None
 BUCKET = None
 ORG = None
 TOKEN = None
@@ -198,7 +190,10 @@ class SiteStatus:
             "bt_temperature": None,
             "bt_humidity": None,
             "bt_last_update": None,
-            "bt_light_txt": ""
+            "bt_light_txt": "",
+            "bt_binary_state_0x0f": None,
+            "bt_binary_state_0x11": None,
+            "bt_voltage_v": None
         }
 
     def update(self, **kwargs):
@@ -275,58 +270,16 @@ def influx_write_pts(points: list, bucket: str) -> None:
     return False
 
 
-def read_all_ads1115_channels():
-    """
-    Reads all 4 channels from the ADS1115 ADC
-    and returns their values as a list.
-    """
-    try:
-        i2c = busio.I2C(board.SCL, board.SDA)
-        ads = ADS.ADS1115(i2c)
-        ads.gain = 1  # +/-4.096V
-        channels = [
-            AnalogIn(ads, 0),
-            AnalogIn(ads, 1),
-            AnalogIn(ads, 2),
-            AnalogIn(ads, 3)
-        ]
-        logging.info("[MAIN] channel voltages: %s", [ch.voltage for ch in channels])
-    except Exception as e:
-        logging.info("[MAIN] Error initializing ADS1115: %s", e)
-        return
-    aux_voltage = channels[0].voltage * 3.965  # facteur de division
-    main_voltage = channels[1].voltage * 3.98  # facteur de division
-    temp = SiteStatus_instance.status["temperature_1"] if SiteStatus_instance.status["temperature_1"] else 20
-    main_level = lead_soc(main_voltage, temp)
-    aux_level = agm_soc(aux_voltage, temp)
-    SiteStatus_instance.update(
-        main_voltage=main_voltage if 10 < main_voltage < 15.0 else 0.0,
-        main_level=main_level or 0.0,
-        water_level=round(channels[3].voltage * 4.59, 0),
-        temperature_1=ntc_temperature(channels[2].voltage),
-    )
-    if not SiteStatus_instance.status["aux_voltage"] and 10 < aux_voltage < 15.0:
-        logging.info("[MAIN] Updating aux_voltage to %f from ADS1115", aux_voltage)
-        SiteStatus_instance.update(
-            aux_voltage=aux_voltage
-        )
-    if not SiteStatus_instance.status["aux_level"] and aux_level:
-        logging.info("[MAIN] Updating aux_level to %f from ADS1115", aux_level)
-        SiteStatus_instance.update(
-            aux_level=aux_level
-        )
-
-
 async def read_loop(interval_minutes=2):
     """
-    Continuously reads all 4 ADS1115 channels
+    Continuously reads
     every 'interval_minutes' minutes and prints the results.
     """
     global LAST_UPDATE
-    
+
     # 1. 💡 INITIALISATION & LANCEMENT EN PARALLÈLE DU MANAGER BLE DANS LA BOUCLE D'ÉVÉNEMENTS
     manager = GlobalStateManager(victron_key=VICTRON_KEY)
-    
+
     def bleak_callback(device, advertisement_data):
         mac_upper = device.address.upper()
         if mac_upper == VICTRON_MAC.upper():
@@ -336,13 +289,13 @@ async def read_loop(interval_minutes=2):
 
     scanner = BleakScanner(detection_callback=bleak_callback, scanning_mode="active")
     await scanner.start()
-    logging.info("[MAIN] Scanner Bluetooth global initialisé en arrière-plan.")
+    logging.info("[MAIN] Scanner Bluetooth global initialisé en arrière-plan avec callback.")
 
     lte_failed = 0
     while True:
         # 2. 💡 RÉCUPÉRATION DIRECTE DE L'ÉTAT DU MANAGER EN ARRIÈRE-PLAN
         v_state = manager.victron_state
-        sh_state = manager.bthome_states.get(SHELLY_MAC, {}) # Lecture du capteur principal
+        sh_state = manager.bthome_states.get(SHELLY_MAC, {})   # Lecture du capteur principal
 
         logging.info("[MAIN] Bluetooth read Victron: %s | Shelly: %s", v_state, sh_state)
 
@@ -353,7 +306,6 @@ async def read_loop(interval_minutes=2):
             temp_shelly = sh_state.get("temperature")
             if temp_shelly is None:
                 temp_shelly = 10
-                
             aux_level = agm_soc(aux_volt, temp_shelly)
             if aux_level:
                 SiteStatus_instance.update(
@@ -375,12 +327,7 @@ async def read_loop(interval_minutes=2):
             bt_light_txt=str(sh_state.get("light_level", 0))
             )
 
-        logging.info("[MAIN] try Reading ADS1115 channels...")
-        if ADAFRUIT_AVAILABLE:
-            logging.info("[MAIN] Using real ADS1115 readings.")
-            read_all_ads1115_channels()
-        else:
-            logging.warning("[MAIN] Adafruit library not available, using simulated data....")
+        logging.info("[MAIN] try Reading site status...")
         for key, val in SiteStatus_instance.status.items():
             logging.debug("[MAIN] SiteStatus:%s = %s", key, val)
         connected = False
@@ -397,18 +344,20 @@ async def read_loop(interval_minutes=2):
         else:
             connected = True
             lte_signal = is_lte_used() if connected else False
-        logging.info("[MAIN] Internet connected: %s via %s", connected, "LTE" if lte_signal else "WLAN0")
+        connection_type = "unknown" if lte_signal is None else ("LTE" if lte_signal else "WLAN0")
+        logging.info("[MAIN] Internet connected: %s via %s", connected, connection_type)
         SiteStatus_instance.update(lte_signal=lte_signal, lte_registered=is_registered)
         POINTS.append(SiteStatus_instance.to_point())
         SiteStatus_instance.reset()
         if connected:
+            logging.info("[MAIN] last point %s...", POINTS[-1] if POINTS else "None")
             if influx_write_pts(POINTS, BUCKET):
                 num_points = len(POINTS)
                 POINTS.clear()
                 logging.info(
                     "[MAIN] %s Points successfully written to InfluxDB using %s",
                     num_points,
-                    "LTE" if lte_signal else "WLAN0"
+                    connection_type
                 )
                 LAST_UPDATE = datetime.now(UTC)
             else:
@@ -423,7 +372,7 @@ async def read_loop(interval_minutes=2):
         await asyncio.sleep(interval_minutes * 60)  # <-- async sleep
 
 
-SiteStatus_instance = SiteStatus(site_id="site_001")
+SiteStatus_instance = SiteStatus(site_id=SITE_ID)
 
 
 if __name__ == "__main__":
@@ -431,7 +380,7 @@ if __name__ == "__main__":
     script_dir = os.path.dirname(os.path.abspath(__file__))
     parent_dir = os.path.dirname(script_dir)
     grandparent_dir = os.path.dirname(parent_dir)
-    cfgname = os.path.join(grandparent_dir, "supervisor.cfg")
+    cfgname = os.path.join(parent_dir, "supervisor.cfg")
     Config = configparser.ConfigParser()
     logname = os.path.join(grandparent_dir, "supervisor.log")
     # logging removed
@@ -441,6 +390,7 @@ if __name__ == "__main__":
         SERVER = Config.get("influx", "server")
         BUCKET = Config.get("influx", "bucket")
         ORG = Config.get("influx", "org")
+        SITE_ID = Config.get("site", "id")
     else:
         print(f"[Config] Config file {cfgname} not found, exiting")
         sys.exit(1)
@@ -451,7 +401,7 @@ if __name__ == "__main__":
     )
     WRITE_API = CLIENT.write_api(write_options=SYNCHRONOUS)
     logging.info(
-        "[MAIN] Starting supervisor version 224 with InfluxDB org:%s, server:%s, bucket:%s",
-        ORG, SERVER, BUCKET
+        "[MAIN] Starting supervisor version 224 with InfluxDB org:%s, server:%s, bucket:%s for site:%s",
+        ORG, SERVER, BUCKET, SITE_ID
     )
     asyncio.run(read_loop())
