@@ -69,7 +69,7 @@ class GlobalStateManager:
                 # 💡 FILTRE DE CHANGEMENT : On compare avec l'ancien état
                 if nouvelles_valeurs != self.victron_state and int(time.time()) > self.saved_victron_time:
                     self.victron_state = nouvelles_valeurs
-                    print(
+                    logger.info(
                         f"⚡[VICTRON] "
                         f"Batterie: {self.victron_state['battery_voltage']}V / "
                         f"{self.victron_state['battery_charging_current']}A | "
@@ -136,7 +136,7 @@ class GlobalStateManager:
                 # 💡 FILTRE DE CHANGEMENT : On ne print que s'il y a une vraie évolution
                 if un_changement:
                     s = self.bthome_states[mac_address]
-                    print(
+                    logger.info(
                         f"🏠[BTHOME] [{s['name']}]"
                         f" T°:{s['temperature']}°C"
                         f" | Hum:{s['humidity']}%"
