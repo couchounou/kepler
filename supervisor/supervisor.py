@@ -365,13 +365,13 @@ async def read_loop(interval_minutes=2):
         connection_type = "unknown" if lte_signal is None else ("LTE" if lte_signal else "WLAN0")
         logging.info("[MAIN] Internet connected: %s via %s", connected, connection_type)
         SiteStatus_instance.update(lte_signal=lte_signal, lte_registered=is_registered)
-        if first_point and POINTS:
+        if first_point:
             first_point = False
-            logging.info("[MAIN] First point dropped: %s", POINTS[-1].to_line_protocol())
+            logging.info("[MAIN] First point dropped: %s", SiteStatus_instance.to_point().to_line_protocol())
         else:
             POINTS.append(SiteStatus_instance.to_point())
         SiteStatus_instance.reset()
-        if connected:
+        if connected and POINTS:
             pt = POINTS[-1].to_line_protocol() if POINTS else ""
             logging.info("[MAIN] last point :\n %s", pt.replace(" ", "\n ").replace(",", "\n  "))
             if influx_write_pts(POINTS, BUCKET):
