@@ -368,7 +368,7 @@ async def read_loop(interval_minutes=2):
         SiteStatus_instance.reset()
         if connected:
             pt = str(POINTS[-1].to_line_protocol()) if POINTS else ""
-            logging.info("[MAIN] last point :\n %s", pt.replace(" ", "\r ").replace(",", "\n  "))
+            logging.info("[MAIN] last point :\n %s", pt.replace(" ", "\n ").replace(",", "\n  "))
             if influx_write_pts(POINTS, BUCKET):
                 num_points = len(POINTS)
                 POINTS.clear()
