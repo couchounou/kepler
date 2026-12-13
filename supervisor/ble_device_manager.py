@@ -29,7 +29,7 @@ class GlobalStateManager:
         # Stockage des états actuels
         self.victron_state = {}
         self.bthome_states = {}
-        self.saved_time = time.time()
+        self.saved_victron_time = time.time()
 
     def _est_dans_la_fenetre_d_ecoute(self) -> bool:
         """Détermine si on est dans la fenêtre temporelle où on accepte de stocker"""
@@ -40,7 +40,6 @@ class GlobalStateManager:
         """Décode et ne stocke le Victron que si on est dans la fenêtre ET que ça a changé"""
         if not self._est_dans_la_fenetre_d_ecoute():
             return  # On ignore le paquet pour économiser les calculs
-        self.saved_victron_time = time.time()
         try:
             raw_data = None
             if advertise_data.manufacturer_data:
@@ -68,7 +67,7 @@ class GlobalStateManager:
                 }
 
                 # 💡 FILTRE DE CHANGEMENT : On compare avec l'ancien état
-                if nouvelles_valeurs != self.victron_state and time.time() - self.saved_victron_time > 2:
+                if nouvelles_valeurs != self.victron_state and time.time() - self.saved_victron_time > 1:
                     self.victron_state = nouvelles_valeurs
                     print(
                         f"⚡[VICTRON] "
