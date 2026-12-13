@@ -29,7 +29,7 @@ class GlobalStateManager:
         # Stockage des états actuels
         self.victron_state = {}
         self.bthome_states = {}
-        self.saved_victron_time = int(time.time())
+        self.saved_victron_time = int(time.time() / 2)
 
     def _est_dans_la_fenetre_d_ecoute(self) -> bool:
         """Détermine si on est dans la fenêtre temporelle où on accepte de stocker"""
@@ -67,7 +67,7 @@ class GlobalStateManager:
                 }
 
                 # 💡 FILTRE DE CHANGEMENT : On compare avec l'ancien état
-                if nouvelles_valeurs != self.victron_state and int(time.time()) > self.saved_victron_time:
+                if nouvelles_valeurs != self.victron_state and int(time.time()) > self.saved_victron_time / 2:
                     self.victron_state = nouvelles_valeurs
                     logger.info(
                         f"⚡ [VICTRON] "
@@ -77,7 +77,7 @@ class GlobalStateManager:
                         f"Rendement du jour: {self.victron_state['yield_today']}Wh | "
                         f"Statut: {self.victron_state['charge_state']}"
                     )
-                    self.saved_victron_time = int(time.time())
+                    self.saved_victron_time = int(time.time() / 2)
         except Exception as e:
             logger.error(f"Erreur stockage Victron : {e}")
 
