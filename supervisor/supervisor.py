@@ -367,7 +367,8 @@ async def read_loop(interval_minutes=2):
         POINTS.append(SiteStatus_instance.to_point())
         SiteStatus_instance.reset()
         if connected:
-            logging.info("[MAIN] last point %s...", POINTS[-1] if POINTS else "None")
+            pt = str(POINTS[-1]) if POINTS else ""
+            logging.info("[MAIN] last point :\n %s", pt.replace(" ", "\r ").replace(",", "\n  "))
             if influx_write_pts(POINTS, BUCKET):
                 num_points = len(POINTS)
                 POINTS.clear()
@@ -403,6 +404,8 @@ if __name__ == "__main__":
     # logging removed
     logging.info("[MAIN] Try using log file: %s", logname)
     logging.info("[MAIN] Try using config file: %s", cfgname)
+    if not os.path.exists(cfgname):
+        cfgname = os.path.join(parent_dir, "supervisor.cfg")
     if os.path.exists(cfgname):
         Config.read(cfgname)
         TOKEN = Config.get("influx", "token")

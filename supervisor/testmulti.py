@@ -112,7 +112,7 @@ class GlobalStateManager:
                     logger.debug("Valeurs paquet BTHome [%s]: %s", mac_address, json.dumps(valeurs_paquet))
                     self.bthome_last_logged[address] = (payload, now)
                 if mac_address not in self.bthome_states:
-                    logger.info("Initialisation de l'état BTHome pour %s", mac_address)
+                    logger.info("[BTHOME] Initialisation de l'état BTHome pour %s", mac_address)
                     self.bthome_states[mac_address] = {
                         "name": annotation.title or "Capteur",
                         "temperature": None,
